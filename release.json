@@ -1,8 +1,8 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "built": "Dec 8, 2026",
   "files": {
-    "code.js": "ef576f713834ddffdd76e4100b6eb06497f3526e93ea4b081e6f7ed7a02cedfc",
-    "ui.html": "4dedbbc715db66a3fb70adbe4eaeaf37f03a6c08403f8080852fc51d82d95d28"
+    "code.js": "213952bc4b7caf8bf4a34d34049d4c813b90da5d06eddeb6959568c34b95b11e",
+    "ui.html": "55ec1dc10b7660815980f24798de39ae6b05166056503f7ee6b81e1ea4f2cd71"
   }
 }

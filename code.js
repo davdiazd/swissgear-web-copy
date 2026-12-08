@@ -18,6 +18,7 @@
   // src/code.ts
   var STAMP_KEY = "webcopy";
   var SETTINGS = ["notionToken", "claudeKey"];
+  var CAMPAIGN_KEY = "webcopy_campaign";
   var NS = "swissgear_webcopy";
   var readData = (n, key) => n.getSharedPluginData(NS, key) || n.getPluginData(key);
   var writeData = (n, key, value) => n.setSharedPluginData(NS, key, value);
@@ -247,7 +248,7 @@
     }
   }
   async function sendSettings() {
-    var _a;
+    var _a, _b;
     const settings = {};
     for (const k of SETTINGS) {
       try {
@@ -256,12 +257,22 @@
         settings[k] = "";
       }
     }
-    figma.ui.postMessage({ type: "settings", settings });
+    let campaign = "";
+    try {
+      campaign = (_b = await figma.clientStorage.getAsync(CAMPAIGN_KEY)) != null ? _b : "";
+    } catch (e) {
+      campaign = "";
+    }
+    figma.ui.postMessage({ type: "settings", settings, campaign });
   }
   figma.ui.onmessage = async (msg) => {
     switch (msg.type) {
       case "load-settings": {
         await sendSettings();
+        break;
+      }
+      case "remember-campaign": {
+        await figma.clientStorage.setAsync(CAMPAIGN_KEY, msg.id);
         break;
       }
       case "save-settings": {
