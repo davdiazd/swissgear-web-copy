@@ -17,7 +17,8 @@
 
   // src/code.ts
   var STAMP_KEY = "webcopy";
-  var SETTINGS = ["notionToken", "claudeKey"];
+  var SETTINGS = ["notionToken"];
+  var OLD_SETTINGS = ["claudeKey"];
   var CAMPAIGN_KEY = "webcopy_campaign";
   var NS = "swissgear_webcopy";
   var readData = (n, key) => n.getSharedPluginData(NS, key) || n.getPluginData(key);
@@ -249,6 +250,8 @@
   }
   async function sendSettings() {
     var _a, _b;
+    for (const k of OLD_SETTINGS) await figma.clientStorage.deleteAsync(k).catch(() => {
+    });
     const settings = {};
     for (const k of SETTINGS) {
       try {
