@@ -1,9 +1,109 @@
 "use strict";
 (() => {
+  var __defProp = Object.defineProperty;
+  var __defProps = Object.defineProperties;
+  var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
+  var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __propIsEnum = Object.prototype.propertyIsEnumerable;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __spreadValues = (a, b) => {
+    for (var prop in b || (b = {}))
+      if (__hasOwnProp.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    if (__getOwnPropSymbols)
+      for (var prop of __getOwnPropSymbols(b)) {
+        if (__propIsEnum.call(b, prop))
+          __defNormalProp(a, prop, b[prop]);
+      }
+    return a;
+  };
+  var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
+
   // src/copy.ts
+  var COLLECTION = "Product Collection";
+  function collectionKey(handle) {
+    return `${COLLECTION} \xB7 ${handle.trim().toLowerCase()}`;
+  }
+  var SECTIONS = [
+    "Ticker",
+    "Main HP Banner",
+    "Popular Purchases",
+    "3 Up Cards",
+    "Product Spotlight",
+    "Midpage Banner",
+    "Bottom Banner"
+  ];
+  var OLD_SECTIONS = {
+    Announcement: "Ticker",
+    Hero: "Main HP Banner",
+    "Image & Text": "3 Up Cards",
+    "Featured Collection": "Midpage Banner",
+    "Image Overlay": "Bottom Banner"
+  };
+  var POSITIONS = {
+    "3 Up Cards": ["left", "center", "right"],
+    "Bottom Banner": ["left", "right"]
+  };
+  function positionField(section, field) {
+    const order = POSITIONS[section];
+    const m = field.match(/^card (\d+)\.(.+)$/);
+    if (!order || !m) return field;
+    const pos = order[Number(m[1]) - 1];
+    return pos ? `${pos}.${m[2]}` : field;
+  }
+  var FIELD_ALIASES = {
+    heading: "headline",
+    title: "headline",
+    subheadline: "subheading",
+    subtitle: "subheading",
+    subline: "subheading",
+    "ticker message": "body",
+    "body text": "body",
+    copy: "body",
+    "call to action": "cta",
+    button: "cta",
+    "cta 1": "cta",
+    "section heading": "headline",
+    "second cta": "cta 2",
+    "second call to action": "cta 2",
+    "cta 2 text": "cta 2"
+  };
+  function normalizeField(label) {
+    var _a;
+    let s = label.toLowerCase().replace(/[.:\-–]+/g, " ").replace(/\s+/g, " ").trim();
+    let prefix = "";
+    const bare = s.match(/^(card|tile|tab|slide|banner) (\d+)$/);
+    if (bare) return `${bare[1]} ${bare[2]}.${bare[1] === "tile" ? "label" : "headline"}`;
+    const m = s.match(/^(card|tile|tab|slide|banner) (\d+) (.+)$/);
+    const pos = s.match(/^(left|center|centre|right) (.+)$/);
+    if (m) {
+      prefix = `${m[1]} ${m[2]}.`;
+      s = m[3];
+    } else if (pos) {
+      prefix = `${pos[1] === "centre" ? "center" : pos[1]}.`;
+      s = pos[2];
+    }
+    s = s.replace(/^(card|banner) (?=\S)/, "");
+    return prefix + ((_a = FIELD_ALIASES[s]) != null ? _a : s);
+  }
+  function parseLayerName(name) {
+    var _a;
+    if (!name.startsWith("#")) return null;
+    const body = name.slice(1).trim();
+    const dot = body.indexOf(".");
+    if (dot <= 0 || dot === body.length - 1) return null;
+    const section = body.slice(0, dot).trim();
+    const field = normalizeField(body.slice(dot + 1));
+    const coll = section.match(/^product collection\s*·\s*(\S.*)$/i);
+    if (coll) return { section: collectionKey(coll[1]), field };
+    if (Object.keys(OLD_SECTIONS).some((s) => s.toLowerCase() === section.toLowerCase())) return null;
+    const known = (_a = SECTIONS.find((s) => s.toLowerCase() === section.toLowerCase())) != null ? _a : section;
+    return { section: known, field: positionField(known, field) };
+  }
   function marketOfName(name) {
-    const ca = /\bCA\b/.test(name) || /\bcanad(a|ian)\b/i.test(name);
-    const us = /\bUS\b/.test(name) || /\bUSA\b/i.test(name);
+    const ca = /\bCA\b/.test(name) || /\bcanad(a|ian)\b/i.test(name) || /\bswissgear\.ca\b/i.test(name) || name.includes("\u{1F1E8}\u{1F1E6}");
+    const us = /\bUS\b/.test(name) || /\bUSA\b/i.test(name) || /\bswissgear\.com\b/i.test(name) || name.includes("\u{1F1FA}\u{1F1F8}");
     if (ca === us) return null;
     return ca ? "CA" : "US";
   }
@@ -13,6 +113,59 @@
       if (m) return m;
     }
     return "US";
+  }
+
+  // src/mock.ts
+  var SLOT_PREFIX = "@";
+  var norm = (s) => s.trim().toLowerCase().replace(/[\s_]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  function slotKeys(name) {
+    const t = name.trim();
+    if (!t.startsWith(SLOT_PREFIX)) return [];
+    return t.slice(SLOT_PREFIX.length).split(/[/|]/).map(norm).filter(Boolean);
+  }
+  function artName(name) {
+    let s = name.trim();
+    if (!s || s.startsWith(SLOT_PREFIX) || s.startsWith("#")) return null;
+    let market = null;
+    const end = s.match(/(?:[\s_·\-]+\(?|\()(US|CA)\)?\s*$/);
+    if (end) {
+      market = end[1];
+      s = s.slice(0, end.index);
+    }
+    s = s.replace(/[\s_-]\d{2,5}x\d{2,5}(?=[\s_-]|$)/gi, "");
+    const web = s.search(/_web_/i);
+    if (web >= 0) s = s.slice(web + "_web_".length);
+    const key = norm(s);
+    return key ? { key, market } : null;
+  }
+  function rowNumber(sectionName) {
+    const m = sectionName.trim().match(/^(\d{1,2})\b/);
+    return m ? m[1].padStart(2, "0") : null;
+  }
+  var isMockName = (name) => /^\s*page mock\b/i.test(name);
+  var isPlaceholderName = (name) => /^\s*placeholder\b/i.test(name);
+  function planArt(slots, arts) {
+    return slots.map((slot) => {
+      const find = (market) => {
+        for (const k of slot.keys) {
+          const hit = arts.filter((a) => a.key === k && a.market === market);
+          if (hit.length) return hit;
+        }
+        return [];
+      };
+      const own = find(slot.market);
+      const any = own.length ? own : find(null);
+      if (!any.length) return { kind: "no-art", slot };
+      return { kind: "art", slot, art: any[0], others: any.length - 1 };
+    });
+  }
+  function hash(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
   }
 
   // src/code.ts
@@ -123,6 +276,178 @@
     }
     figma.ui.postMessage({ type: "thumbs", thumbs });
   }
+  var ART_KEY = "webcopy-art";
+  var ART_TYPES = ["FRAME", "GROUP", "INSTANCE", "COMPONENT", "RECTANGLE"];
+  var ancestors = (n) => {
+    const out = [];
+    for (let p = n.parent; p && p.type !== "PAGE" && p.type !== "DOCUMENT"; p = p.parent) out.push(p);
+    return out;
+  };
+  var inMock = (n) => isMockName(n.name) || ancestors(n).some((p) => isMockName(p.name));
+  var shown = (n) => n.visible && ancestors(n).every((p) => !("visible" in p) || p.visible);
+  var sectionNameOf = (n) => {
+    var _a, _b;
+    return (_b = (_a = ancestors(n).find((p) => p.type === "SECTION")) == null ? void 0 : _a.name) != null ? _b : null;
+  };
+  function slotNodes() {
+    return figma.currentPage.findAll((n) => n.name.trimStart().startsWith(SLOT_PREFIX) && "fills" in n);
+  }
+  function fingerprint(node, slotWidth) {
+    const parts = [String(Math.round(slotWidth))];
+    const json = (v) => typeof v === "symbol" ? "mixed" : JSON.stringify(v != null ? v : null);
+    const walk = (n, top) => {
+      var _a;
+      const a = n;
+      if (!n.visible) return parts.push("hidden");
+      parts.push([
+        n.type,
+        Math.round(n.width),
+        Math.round(n.height),
+        top ? 0 : Math.round(n.x),
+        top ? 0 : Math.round(n.y),
+        Math.round((_a = a.rotation) != null ? _a : 0),
+        a.opacity,
+        a.blendMode,
+        a.isMask,
+        json(a.fills),
+        json(a.strokes),
+        json(a.effects),
+        json(a.cornerRadius),
+        n.type === "TEXT" ? a.characters : ""
+      ].join("|"));
+      if ("children" in n) for (const c of n.children) walk(c, false);
+    };
+    walk(node, true);
+    return hash(parts.join("\n"));
+  }
+  var imageHashOf = (n) => {
+    var _a, _b;
+    const fills = n.fills === figma.mixed ? [] : n.fills;
+    return (_b = (_a = fills.find((f) => f.type === "IMAGE")) == null ? void 0 : _a.imageHash) != null ? _b : null;
+  };
+  function scanArt() {
+    const slots = [];
+    const artNodes = /* @__PURE__ */ new Map();
+    const nodes = /* @__PURE__ */ new Map();
+    for (const n of slotNodes()) {
+      const keys2 = slotKeys(n.name);
+      if (!keys2.length) continue;
+      nodes.set(n.id, n);
+      slots.push({ id: n.id, name: n.name.trim(), keys: keys2, market: marketOf(n) });
+    }
+    if (!slots.length) return [];
+    const keys = new Set(slots.flatMap((s) => s.keys));
+    const arts = [];
+    for (const n of figma.currentPage.findAllWithCriteria({ types: ART_TYPES })) {
+      const a = artName(n.name);
+      if (!a || !keys.has(a.key) || !shown(n) || inMock(n)) continue;
+      const section = sectionNameOf(n);
+      artNodes.set(n.id, n);
+      const placeholder = "findOne" in n && !!n.findOne((c) => isPlaceholderName(c.name));
+      arts.push({ id: n.id, name: n.name, key: a.key, market: a.market, row: section ? rowNumber(section) : null, placeholder });
+    }
+    return planArt(slots, arts).map((p) => {
+      const node = nodes.get(p.slot.id);
+      const base = { slotId: p.slot.id, slot: p.slot.name, market: p.slot.market };
+      if (p.kind === "no-art") return __spreadProps(__spreadValues({}, base), { artId: null, art: null, others: 0, row: null, current: false, placeholder: false });
+      const art = artNodes.get(p.art.id);
+      let saved = {};
+      try {
+        saved = JSON.parse(readData(node, ART_KEY) || "{}");
+      } catch (e) {
+        saved = {};
+      }
+      const current = saved.fp === fingerprint(art, node.width) && saved.image === imageHashOf(node);
+      return __spreadProps(__spreadValues({}, base), { artId: p.art.id, art: p.art.name, others: p.others, row: p.art.row, current, placeholder: !!p.art.placeholder });
+    });
+  }
+  async function setArt(slot, art) {
+    var _a, _b;
+    const width = Math.min(4096, Math.max(64, Math.round(slot.width * 2)));
+    const bytes = await art.exportAsync({ format: "PNG", constraint: { type: "WIDTH", value: width } });
+    const image = figma.createImage(bytes);
+    const fills = slot.fills === figma.mixed ? [] : [...slot.fills];
+    const i = fills.findIndex((f) => f.type === "IMAGE");
+    const paint = { type: "IMAGE", imageHash: image.hash, scaleMode: "FILL" };
+    const same = i >= 0 && fills[i].imageHash === image.hash;
+    if (i >= 0) fills[i] = __spreadProps(__spreadValues({}, paint), { opacity: (_a = fills[i].opacity) != null ? _a : 1, visible: (_b = fills[i].visible) != null ? _b : true });
+    else fills.push(paint);
+    if (!same) slot.fills = fills;
+    writeData(slot, ART_KEY, JSON.stringify({ fp: fingerprint(art, slot.width), image: image.hash, art: art.id }));
+    return same ? "same" : "changed";
+  }
+  async function markRows(art) {
+    var _a, _b, _c, _d;
+    const sectionRow = /* @__PURE__ */ new Map();
+    const sectionOfLayer = (name) => {
+      var _a2, _b2, _c2;
+      const raw = name.replace(/^#/, "").split(".")[0].trim();
+      return ((_c2 = (_b2 = (_a2 = parseLayerName(name)) == null ? void 0 : _a2.section) != null ? _b2 : OLD_NAMES[raw.toLowerCase()]) != null ? _c2 : raw).toLowerCase();
+    };
+    for (const t of copyLayers()) {
+      if (inMock(t)) continue;
+      const sec = sectionNameOf(t);
+      const row = sec ? rowNumber(sec) : null;
+      if (row && !sectionRow.has(sectionOfLayer(t.name))) sectionRow.set(sectionOfLayer(t.name), row);
+    }
+    const anchors = [];
+    for (const l of art) {
+      const n = l.row ? await figma.getNodeByIdAsync(l.slotId) : null;
+      if (n && l.row) anchors.push({ node: n, row: l.row });
+    }
+    for (const t of copyLayers()) {
+      const row = sectionRow.get(sectionOfLayer(t.name));
+      if (row && inMock(t)) anchors.push({ node: t, row });
+    }
+    const cols = /* @__PURE__ */ new Map();
+    const rowsUnder = /* @__PURE__ */ new Map();
+    const placed = [];
+    for (const a of anchors) {
+      const chain = [a.node, ...ancestors(a.node)];
+      const r = chain.findIndex((p) => isMockName(p.name));
+      if (r < 1) continue;
+      const root = chain[r];
+      const col = chain[r - 1];
+      const c = (_a = cols.get(col.id)) != null ? _a : { root, col, rows: /* @__PURE__ */ new Map() };
+      cols.set(col.id, c);
+      for (const p of chain.slice(0, r - 1)) rowsUnder.set(p.id, ((_b = rowsUnder.get(p.id)) != null ? _b : /* @__PURE__ */ new Set()).add(a.row));
+      placed.push({ a, chain: chain.slice(0, r - 1), c });
+    }
+    for (const { a, chain, c } of placed) {
+      let box = a.node;
+      for (const p of chain) if (((_c = rowsUnder.get(p.id)) == null ? void 0 : _c.size) === 1 && "absoluteBoundingBox" in p) box = p;
+      const b = box.absoluteBoundingBox;
+      if (b) c.rows.set(a.row, [...(_d = c.rows.get(a.row)) != null ? _d : [], b]);
+    }
+    const gap = (a, b) => Math.max(0, b.x - (a.x + a.width), a.x - (b.x + b.width));
+    const owner = /* @__PURE__ */ new Map();
+    for (const c of cols.values())
+      for (const n of c.root.children) {
+        const nb = n.absoluteBoundingBox;
+        const cb = c.col.absoluteBoundingBox;
+        if (!/^row \d+$/i.test(n.name.trim()) || !nb || !cb) continue;
+        const was = owner.get(n.id);
+        if (!was || gap(nb, cb) < gap(nb, was.col.absoluteBoundingBox)) owner.set(n.id, c);
+      }
+    let moved = 0;
+    for (const c of cols.values()) {
+      const rootBox = "absoluteBoundingBox" in c.root ? c.root.absoluteBoundingBox : null;
+      if (!rootBox) continue;
+      for (const [row, boxes] of c.rows) {
+        const top = Math.min(...boxes.map((b) => b.y));
+        const bottom = Math.max(...boxes.map((b) => b.y + b.height));
+        const circle = c.root.children.find((n) => n.name.trim().toLowerCase() === `row ${row}` && owner.get(n.id) === c);
+        if (!circle) continue;
+        const y = Math.round((top + bottom) / 2 - circle.height / 2 - rootBox.y);
+        if (Math.abs(circle.y - y) > 1) {
+          circle.y = y;
+          moved++;
+        }
+      }
+    }
+    return moved;
+  }
+  var OLD_NAMES = Object.fromEntries(Object.entries(OLD_SECTIONS).map(([k, v]) => [k.toLowerCase(), v]));
   var LOG_KEY = "webcopy-log";
   var LOG_CARD = "Change log";
   var LOG_SHOWN = 25;
@@ -294,6 +619,7 @@
         figma.ui.postMessage({
           type: "scanned",
           layers,
+          art: scanArt(),
           page: figma.currentPage.name
         });
         break;
@@ -317,6 +643,32 @@
         const changed = results.filter((r) => r.result === "changed").length;
         figma.notify(changed ? `Copy updated in ${changed} layers` : "No copy changed");
         figma.ui.postMessage({ type: "applied", results });
+        break;
+      }
+      case "apply-art": {
+        const results = [];
+        for (const it of msg.items) {
+          const [slot, art] = await Promise.all([figma.getNodeByIdAsync(it.slotId), figma.getNodeByIdAsync(it.artId)]);
+          if (!slot || !("fills" in slot) || !art || !("exportAsync" in art)) {
+            results.push({ slotId: it.slotId, result: "error", error: "Layer not found" });
+            continue;
+          }
+          try {
+            results.push({ slotId: it.slotId, result: await setArt(slot, art) });
+          } catch (e) {
+            results.push({ slotId: it.slotId, result: "error", error: String(e.message) });
+          }
+        }
+        figma.ui.postMessage({ type: "art-applied", results });
+        break;
+      }
+      case "mark-rows": {
+        let moved = 0;
+        try {
+          moved = await markRows(scanArt());
+        } catch (e) {
+        }
+        figma.ui.postMessage({ type: "rows-marked", moved });
         break;
       }
       case "rename": {
