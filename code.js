@@ -115,6 +115,56 @@
     return "US";
   }
 
+  // src/log.ts
+  var MONTH = /^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}), (\d{4}) (\d{1,2}:\d{2} [AP]M)$/;
+  function shortWhen(when) {
+    const m = MONTH.exec(when.trim());
+    return m ? `${m[1].slice(0, 3)} ${m[2]}, ${m[3]} \xB7 ${m[4]}` : when;
+  }
+  var join = (items) => items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  function copyLines(changed) {
+    var _a, _b;
+    const byMarket = /* @__PURE__ */ new Map();
+    for (const c of changed) {
+      const k = (_a = c.market) != null ? _a : "";
+      const list = (_b = byMarket.get(k)) != null ? _b : [];
+      if (!list.includes(c.section)) list.push(c.section);
+      byMarket.set(k, list);
+    }
+    return [...byMarket].map(([m, s]) => `Copy${m ? ` ${m}` : ""}: ${s.join(", ")}`);
+  }
+  function mockLine(pictures, markets, placeholders) {
+    const where = markets.length ? ` (${join([...new Set(markets)])})` : "";
+    const grey = placeholders === 0 ? "" : placeholders === pictures ? `. ${pictures === 1 ? "It is a grey placeholder" : "All are grey placeholders"}: the art is not in yet` : `. ${placeholders === 1 ? "1 is a grey placeholder" : `${placeholders} are grey placeholders`}: that art is not in yet`;
+    return `Page mock: ${pictures} ${pictures === 1 ? "picture" : "pictures"}${where}${grey}.`;
+  }
+  function condense(text) {
+    let m = new RegExp("^(?:Added|Changed) .*? from (.+?): (.*)\\.$", "s").exec(text);
+    if (m) {
+      const parts = m[2].split(/\), /).map((p) => p.replace(new RegExp("\\s*\\(.*$", "s"), "").trim());
+      const changed = parts.map((p) => {
+        const mm = /^(.*) · (US|CA)$/.exec(p);
+        return mm ? { section: mm[1], market: mm[2] } : { section: p };
+      });
+      return { title: `Applied ${m[1]}`, lines: copyLines(changed) };
+    }
+    m = new RegExp("^Updated (\\d+) page mock images? from the art on the left: (.*)\\.$", "s").exec(text);
+    if (m) {
+      const markets = [...m[2].matchAll(/· (US|CA)\b/g)].map((x) => x[1]);
+      return { title: "Updated the page mock", lines: [mockLine(Number(m[1]), markets, 0).replace(/^Page mock: /, "")] };
+    }
+    m = /^Renamed (\d+) names?/.exec(text);
+    if (m) return { title: renameTitle(Number(m[1])), lines: [] };
+    if (/^Renamed /.test(text)) return { title: renameTitle(1), lines: [] };
+    return { title: text, lines: [] };
+  }
+  var renameTitle = (n) => `Fixed ${n === 1 ? "a layer name" : `${n} layer names`} so the plugin can read ${n === 1 ? "it" : "them"}`;
+  function view(e) {
+    var _a, _b;
+    const body = e.title ? { title: e.title, lines: (_a = e.lines) != null ? _a : [] } : condense((_b = e.text) != null ? _b : "");
+    return __spreadValues({ meta: `${shortWhen(e.when)} \xB7 ${e.who}` }, body);
+  }
+
   // src/mock.ts
   var SLOT_PREFIX = "@";
   var norm = (s) => s.trim().toLowerCase().replace(/[\s_]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
@@ -450,7 +500,7 @@
   var OLD_NAMES = Object.fromEntries(Object.entries(OLD_SECTIONS).map(([k, v]) => [k.toLowerCase(), v]));
   var LOG_KEY = "webcopy-log";
   var LOG_CARD = "Change log";
-  var LOG_SHOWN = 25;
+  var LOG_SHOWN = 10;
   function readLog() {
     try {
       return JSON.parse(readData(figma.currentPage, LOG_KEY) || "[]");
@@ -518,54 +568,50 @@
       t.characters = chars;
       return t;
     };
-    const put = (parent, node, grow = "stretch") => {
+    const put = (parent, node) => {
       parent.appendChild(node);
-      if (grow === "stretch") node.layoutAlign = "STRETCH";
-      if (grow === "fill") node.layoutGrow = 1;
-      if (node.type === "TEXT") {
-        node.textAutoResize = "HEIGHT";
-        if (typeof grow === "number") node.resize(grow, node.height);
-      }
+      node.layoutAlign = "STRETCH";
+      if (node.type === "TEXT") node.textAutoResize = "HEIGHT";
       return node;
     };
-    const box = (name, dir, gap) => {
+    const box = (name, gap) => {
       const f = figma.createFrame();
       f.name = name;
       f.fills = [];
-      f.layoutMode = dir;
-      f.primaryAxisSizingMode = dir === "VERTICAL" ? "AUTO" : "FIXED";
-      f.counterAxisSizingMode = dir === "VERTICAL" ? "FIXED" : "AUTO";
+      f.layoutMode = "VERTICAL";
+      f.primaryAxisSizingMode = "AUTO";
+      f.counterAxisSizingMode = "FIXED";
       f.itemSpacing = gap;
       return f;
-    };
-    const LABELS = ["Last edited by", "Last edited time"];
-    const probe = text(LABELS[1], body);
-    const labelWidth = Math.ceil(probe.width) + body.size;
-    probe.remove();
-    const prop = (label, value) => {
-      const row = put(card, box(label, "HORIZONTAL", body.size));
-      put(row, text(label, body, 0.5), labelWidth);
-      put(row, text(value, body), "fill");
     };
     for (const c of [...card.children]) c.remove();
     card.itemSpacing = Math.round(body.size);
     put(card, text(LOG_CARD, title));
-    const last = entries[0];
-    if (last) {
-      prop("Last edited by", last.who);
-      prop("Last edited time", last.when);
-    }
+    const strong = __spreadProps(__spreadValues({}, body), { font: title.font });
     for (const e of entries.slice(0, LOG_SHOWN)) {
-      const item = put(card, box(e.when, "VERTICAL", Math.round(body.size / 4)));
-      put(item, text(`${e.when} \xB7 ${e.who}`, body, 0.5));
-      put(item, text(e.text, body));
+      const v = view(e);
+      const item = put(card, box(v.meta, Math.round(body.size / 4)));
+      put(item, text(v.meta, body, 0.5));
+      put(item, text(v.title, strong));
+      for (const line of v.lines) put(item, text(line, body));
     }
     if (entries.length > LOG_SHOWN) put(card, text(`${entries.length - LOG_SHOWN} older entries are kept in the file.`, body, 0.5));
+    writeData(card, LOG_LOOK_KEY, LOG_LOOK);
   }
-  async function addLog(when, text) {
+  var LOG_LOOK_KEY = "webcopy-log-look";
+  var LOG_LOOK = "3";
+  async function refreshLogCard() {
+    const card = figma.currentPage.findOne((n) => n.type === "FRAME" && n.name === LOG_CARD);
+    if (!card || readData(card, LOG_LOOK_KEY) === LOG_LOOK) return;
+    try {
+      await drawLog(readLog());
+    } catch (e) {
+    }
+  }
+  async function addLog(when, title, lines) {
     var _a, _b;
     const who = (_b = (_a = figma.currentUser) == null ? void 0 : _a.name) != null ? _b : "Unknown user";
-    const entries = [{ when, who, text }, ...readLog()].slice(0, 500);
+    const entries = [{ when, who, title, lines }, ...readLog()].slice(0, 500);
     writeData(figma.currentPage, LOG_KEY, JSON.stringify(entries));
     try {
       await drawLog(entries);
@@ -597,6 +643,7 @@
     switch (msg.type) {
       case "load-settings": {
         await sendSettings();
+        await refreshLogCard();
         break;
       }
       case "remember-campaign": {
@@ -685,7 +732,7 @@
         break;
       }
       case "log": {
-        await addLog(msg.when, msg.text);
+        await addLog(msg.when, msg.title, msg.lines);
         break;
       }
       case "thumbs": {
