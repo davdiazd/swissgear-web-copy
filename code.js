@@ -204,7 +204,8 @@
         return [];
       };
       const own = find(slot.market);
-      const any = own.length ? own : find(null);
+      let any = own.length ? own : find(null);
+      if (!any.length && slot.market === "CA") any = find("US");
       if (!any.length) return { kind: "no-art", slot };
       return { kind: "art", slot, art: any[0], others: any.length - 1 };
     });
